@@ -248,3 +248,6 @@ docs/project_proposal/
 *.fls
 *.fdb_latexmk
 docs/final_report/main.pdf
+
+# macOS
+.DS_Store

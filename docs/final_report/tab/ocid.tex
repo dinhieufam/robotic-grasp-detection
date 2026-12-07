@@ -1,12 +1,13 @@
-\begin{tabular}{@{}lccccc@{}}
+\begin{tabular}{@{}lcccccc@{}}
 \toprule
- & \multicolumn{4}{c}{Told which object (mask)} & Free choice \\
-\cmidrule(lr){2-5}\cmidrule(l){6-6}
-OCID test acc.\ (\%) & all & free & touch. & stacked & any object \\
+ & \multicolumn{4}{c}{OCID, told which object (mask)} & OCID, free & Cornell \\
+\cmidrule(lr){2-5}
+Accuracy (\%) & all & free & touch. & stacked & any object & unseen obj. \\
 \midrule
-PCA baseline & 64.4 \scriptsize(63--66) & 64 & 56 & 86 & 33.9 \scriptsize(32--36) \\
-CNN, Cornell only (zero-shot) & 20.6 \scriptsize(19--22) & 25 & 19 & 6 & 33.3 \scriptsize(32--35) \\
-CNN, OCID only & \textbf{81.6} \scriptsize(80--83) & 80 & 75 & 80 & \textbf{90.4} \scriptsize(89--91) \\
-CNN, Cornell $\rightarrow$ OCID fine-tune & 76.6 \scriptsize(75--78) & 74 & 71 & 77 & 89.5 \scriptsize(88--91) \\
+PCA baseline & 64.4 \scriptsize(63--66) & 64 & 56 & 86 & 33.9 \scriptsize(32--36) & 69.5 \scriptsize(61--77) \\
+CNN, Cornell only & 20.6 \scriptsize(19--22) & 25 & 19 & 6 & 33.3 \scriptsize(32--35) & 82.0 \scriptsize(74--88) \\
+CNN, OCID only & 81.6 \scriptsize(80--83) & 80 & 75 & 80 & 90.4 \scriptsize(89--91) & 66.4 \scriptsize(58--74) \\
+CNN, Cornell $\rightarrow$ OCID fine-tune & 76.6 \scriptsize(75--78) & 74 & 71 & 77 & 89.5 \scriptsize(88--91) & 61.7 \scriptsize(53--70) \\
+CNN, Cornell + OCID (joint) & \textbf{85.5} \scriptsize(84--87) & 86 & 76 & 89 & \textbf{94.8} \scriptsize(94--95) & \textbf{89.8} \scriptsize(83--94) \\
 \bottomrule
 \end{tabular}
