@@ -1,0 +1,12 @@
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+ & \multicolumn{4}{c}{Told which object (mask)} & Free choice \\
+\cmidrule(lr){2-5}\cmidrule(l){6-6}
+OCID test acc.\ (\%) & all & free & touch. & stacked & any object \\
+\midrule
+PCA baseline & 64.4 \scriptsize(63--66) & 64 & 56 & 86 & 33.9 \scriptsize(32--36) \\
+CNN, Cornell only (zero-shot) & 20.6 \scriptsize(19--22) & 25 & 19 & 6 & 33.3 \scriptsize(32--35) \\
+CNN, OCID only & \textbf{81.6} \scriptsize(80--83) & 80 & 75 & 80 & \textbf{90.4} \scriptsize(89--91) \\
+CNN, Cornell $\rightarrow$ OCID fine-tune & 76.6 \scriptsize(75--78) & 74 & 71 & 77 & 89.5 \scriptsize(88--91) \\
+\bottomrule
+\end{tabular}

@@ -34,6 +34,7 @@ OUT = repo_path("docs/final_report")
 FIG, TAB = os.path.join(OUT, "fig"), os.path.join(OUT, "tab")
 pra.FIG, pra.TAB = FIG, TAB  # reuse the progress-report figure code, writing here
 FINAL = "cornell_rgbd_cosine"
+OCID_BEST = "ocid_scratch"  # best on OCID test guided accuracy -- figure only; no choice is made from it
 SEEDS = ["cornell_rgbd_cosine", "cornell_rgbd_cosine_s1", "cornell_rgbd_cosine_s2"]
 
 
@@ -60,7 +61,7 @@ def cornell_table(bm, ev, ev_i, seeds_obj, abl):
          r"Cornell test acc.\ (\%) & Unseen objects & Unseen images & ms/img \\", r"\midrule",
          f"PCA baseline (no learning) & {acc_ci(bm['objectwise/test'])} & {acc_ci(bm['imagewise/test'])} & "
          f"{bm['objectwise/test']['ms_per_image_median']:.1f}$^c$ \\\\",
-         f"Our CNN, RGB-D & {acc_ci(ev['test'], True)} & {acc_ci(ev_i['test'], True)} & {ev['timing']['ms_median']:.1f}$^g$ \\\\",
+         f"Our CNN, RGB-D (final) & {acc_ci(ev['test'])} & {acc_ci(ev_i['test'])} & {ev['timing']['ms_median']:.1f}$^g$ \\\\",
          f"\\quad 3 seeds, mean $\\pm$ std & {m:.1f} $\\pm$ {sd:.1f} & -- & \\\\",
          f"\\quad RGB only & {acc_ci(abl['rgb']['test'])} & -- & \\\\",
          f"\\quad height only & {acc_ci(abl['d']['test'])} & -- & \\\\",
@@ -74,7 +75,7 @@ def ocid_table(oc):
     best_g = max(oc[n]["guided"]["target"]["accuracy"] for n, _ in names)
     best_f = max(oc[n]["free"]["any"]["accuracy"] for n, _ in names)
     pl = ["free", "touching", "stacked"]
-    L = [r"\begin{tabular}{@{}lcccccc@{}}", r"\toprule",
+    L = [r"\begin{tabular}{@{}lccccc@{}}", r"\toprule",
          r" & \multicolumn{4}{c}{Told which object (mask)} & Free choice \\",
          r"\cmidrule(lr){2-5}\cmidrule(l){6-6}",
          r"OCID test acc.\ (\%) & all & free & touch. & stacked & any object \\", r"\midrule"]
@@ -103,12 +104,12 @@ def stability_curves(out):
     pra.save(fig, "stability")
 
 
-def ocid_examples(oc_cfgs, device, n_good=3, n_bad=1):
-    """OCID test objects chosen by rule: fine-tuned correct & zero-shot wrong (random), and a fine-tuned failure."""
+def ocid_examples(oc_cfgs, device, n_good=2, n_bad=1):
+    """OCID test objects chosen by rule: OCID-trained correct & Cornell-only wrong (random), and an OCID-trained failure."""
     ocfg = load_config(repo_path("configs/data_ocid.yaml"))
     z = np.load(repo_path(ocfg["paths"]["test_cache"]))
     rd = lambda n: list(csv.DictReader(open(repo_path(f"runs/ocid_eval/per_object_{n}_guided.csv"))))  # noqa: E731
-    zs, ft = rd(FINAL), rd("ocid_ft")
+    zs, ft = rd(FINAL), rd(OCID_BEST)
     rng = np.random.default_rng(0)
     gain = [i for i in range(len(ft)) if ft[i]["correct_target"] == "True" and zs[i]["correct_target"] == "False"]
     fail = [i for i in range(len(ft)) if ft[i]["correct_target"] == "False"]
@@ -116,15 +117,16 @@ def ocid_examples(oc_cfgs, device, n_good=3, n_bad=1):
     off = z["rects_target_offsets"] if "rects_target_offsets" in z else z["rect_offsets"]
     R = z["rects_target"] if "rects_target" in z else z["rects"]
     models = {n: load_model(load_config(repo_path(c)), device)[0] for n, c in oc_cfgs.items()}
-    fig, axes = plt.subplots(1, 3 * len(chosen), figsize=(7.0, 1.45),
-                             gridspec_kw={"width_ratios": [1.0, 0.62, 0.62] * len(chosen)})
+    fig, axes = plt.subplots(1, 3 * len(chosen), figsize=(7.0, 1.4),
+                             gridspec_kw={"width_ratios": [1.0, 1.0, 1.0] * len(chosen)})
+    titles = []
     for j, k in enumerate(chosen):
         x = np.concatenate([z["rgb"][k:k + 1].astype(np.float32).transpose(0, 3, 1, 2) / 255 - 0.5, z["depth"][k:k + 1][:, None]], 1)
         ax = axes[3 * j]
         ax.imshow(z["rgb"][k]); ax.contour(z["obj_mask"][k], levels=[0.5], colors=[pra.BLUE], linewidths=0.6)
         for gt in R[off[k]:off[k + 1]]:
             pra.draw_grasp(ax, gt, pra.YELLOW, 0.5, jaws=False)
-        for i, (n, col) in enumerate(((FINAL, pra.MUTED), ("ocid_ft", pra.RED))):
+        for i, (n, col) in enumerate(((FINAL, pra.MUTED), (OCID_BEST, pra.RED))):
             with torch.no_grad():
                 o = models[n](torch.from_numpy(x).to(device))
             g = maps_to_grasps(o, mask=torch.from_numpy(z["obj_mask"][k:k + 1]))[0].cpu().numpy()
@@ -132,18 +134,20 @@ def ocid_examples(oc_cfgs, device, n_good=3, n_bad=1):
             axq = axes[3 * j + 1 + i]
             axq.imshow(blur(o[:, 0:1].cpu(), 2.0)[0, 0].numpy(), cmap="Blues", vmin=0, vmax=1)
             axq.contour(z["obj_mask"][k], levels=[0.5], colors=[pra.BLUE], linewidths=0.4)
-            axq.set_title("Q, zero-shot" if i == 0 else "Q, fine-tuned", fontsize=6, color=pra.MUTED)
             pra.clean(axq)
-        tag = ("FT ✓" if ft[k]["correct_target"] == "True" else "FT ✗") + " · " + \
-              ("ZS ✓" if zs[k]["correct_target"] == "True" else "ZS ✗")
-        ax.set_title(f"{ft[k]['placement']} · {tag}", fontsize=6.5, color=pra.INK)
+        tag = ("OCID ✓" if ft[k]["correct_target"] == "True" else "OCID ✗") + " · " + \
+              ("Cornell ✓" if zs[k]["correct_target"] == "True" else "Cornell ✗")
+        titles.append(f"{ft[k]['placement'].replace('ARID10-', '')} object: {tag}")
         pra.clean(ax)
-    handles = [plt.Line2D([], [], color=pra.RED, lw=2, label="fine-tuned grasp"),
-               plt.Line2D([], [], color=pra.MUTED, lw=2, label="zero-shot grasp"),
+    handles = [plt.Line2D([], [], color=pra.RED, lw=2, label="OCID-trained grasp"),
+               plt.Line2D([], [], color=pra.MUTED, lw=2, label="Cornell-only grasp"),
                plt.Line2D([], [], color=pra.YELLOW, lw=1, label="labelled grasps (target)"),
                plt.Line2D([], [], color=pra.BLUE, lw=1, label="target mask")]
-    fig.tight_layout(rect=(0, 0.08, 1, 1), w_pad=0.15)
-    fig.legend(handles=handles, loc="lower center", ncol=4, frameon=False, bbox_to_anchor=(0.5, -0.03), fontsize=6.5)
+    fig.tight_layout(rect=(0, 0.08, 1, 0.9), w_pad=0.1)
+    for j, t in enumerate(titles):
+        a0, a2 = axes[3 * j].get_position(), axes[3 * j + 2].get_position()
+        fig.text((a0.x0 + a2.x1) / 2, a0.y1 + 0.02, t, ha="center", va="bottom", fontsize=6, color=pra.INK)
+    fig.legend(handles=handles, loc="lower center", ncol=4, frameon=False, bbox_to_anchor=(0.5, -0.04), fontsize=6)
     pra.save(fig, "ocid_examples")
     return {"OcidExamplePlacements": ", ".join(ft[k]["placement"] for k in chosen)}
 
@@ -164,7 +168,7 @@ def main():
     seeds_val = [J(f"runs/{n}/eval.json")["val"]["accuracy"] for n in SEEDS]
     abl = {"rgb": J("runs/cornell_rgb_cosine/eval.json"), "d": J("runs/cornell_d_cosine/eval.json")}
     oc, olog = J("runs/ocid_eval/results.json"), J("runs/data_stats/ocid_log.json")
-    ft_m = J("runs/ocid_ft/metrics.json")
+    ft_m, scr_m = J("runs/ocid_ft/metrics.json"), J("runs/ocid_scratch/metrics.json")
     const_log, cos_log = mmf.read_log(repo_path("runs/cornell_rgbd")), mmf.read_log(repo_path(f"runs/{FINAL}"))
 
     # figures
@@ -181,7 +185,7 @@ def main():
     with plt.rc_context({"font.size": 6.5}):
         mmf.architecture(FIG, mm["params"], figsize=(4.9, 1.45), fs=0.88, header=False, name="architecture")
         stability_curves(FIG)
-    ox = ocid_examples({FINAL: f"configs/{FINAL}.yaml", "ocid_ft": "configs/ocid_ft.yaml"}, device)
+    ox = ocid_examples({FINAL: f"configs/{FINAL}.yaml", OCID_BEST: f"configs/{OCID_BEST}.yaml"}, device)
 
     # tables
     open(os.path.join(TAB, "data_stats.tex"), "w").write(pra.data_table(ss))
@@ -219,7 +223,8 @@ def main():
         "OcidFtScenes": olog["ft_train"]["scenes"], "OcidFtCrops": f"{olog['ft_train']['objects']:,}",
         "OcidValScenes": olog["ft_val"]["scenes"], "OcidValCrops": olog["ft_val"]["objects"],
         "OcidCropPx": f"{t['crop_side_px_median']:.0f}", "CornellMmPx": f"{olog['cornell_ref_mm_per_px']:.2f}",
-        "OcidFtBestEpoch": ft_m["best_epoch"], "OcidFtEpochs": ft_m["epochs"],
+        "OcidFtBestEpoch": ft_m["best_epoch"], "OcidFtEpochs": ft_m["epochs"], "OcidScrBestEpoch": scr_m["best_epoch"],
+        "OcidFtBestVal": pct(ft_m["best_val_acc"]), "OcidScrBestVal": pct(scr_m["best_val_acc"]),
         "FixesBaseline": fixes, "BreaksBaseline": breaks,
     }
     for key, name in (("Base", "baseline_pca"), ("Zs", FINAL), ("Scr", "ocid_scratch"), ("Ft", "ocid_ft")):
