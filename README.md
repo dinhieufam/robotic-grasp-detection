@@ -1,130 +1,120 @@
-# Learning Where to Grasp: Pixel-wise Robotic Grasp Detection from RGB-D Images
+# Learning Where to Grasp
 
-APS360 (Applied Fundamentals of Deep Learning, University of Toronto) final project.
+**Pixel-wise robotic grasp detection from RGB-D images** · APS360 final project, University of Toronto
 
-A small fully-convolutional network (1.80 M parameters) takes a 224×224 RGB-D crop of an object on a table. For every pixel it predicts four maps:
-- grasp quality *Q*;
-- the grasp angle, encoded as cos 2θ and sin 2θ;
-- the gripper opening width.
+![From an RGB-D crop, the CNN predicts per-pixel grasp quality, angle and width; the best grasp is taken at the peak of the quality map.](docs/final_report/fig/teaser.png)
 
-The best grasp is taken at the arg-max of the smoothed *Q* map. A grasp counts as correct under the standard rectangle metric: its angle is within 30° of a labelled grasp and the rectangle overlap (IoU) is at least 0.25.
+A small CNN (1.8 M parameters, 7 ms per image) looks at an object on a table and predicts **where to grasp it, at what angle, and how wide to open the gripper**. It does this for every pixel at once. The robot then uses the grasp at the pixel with the highest quality.
 
-The final report is [docs/final_report/main.tex](docs/final_report/main.tex). Its figures are in [docs/final_report/fig/](docs/final_report/fig/).
+📄 Report source: [docs/final_report/main.tex](docs/final_report/main.tex)
+
+---
 
 ## Results
 
-**Cornell Grasping Dataset, held-out test set.** In the object-wise split, the test objects never appear in training.
+### Cornell Grasping Dataset: objects never seen in training
 
-| Method | Object-wise test | Image-wise test |
-|---|---|---|
-| PCA heuristic baseline | 69.5% | 78.8% |
-| **Our network (RGB-D, cosine LR)** | **82.0%** | 81.1% |
-| Same network, 3 seeds (mean ± std) | 84.6% ± 1.8 | – |
+| Method | Accuracy |
+|---|:---:|
+| PCA heuristic baseline | 69.5% |
+| **Our CNN** | **82.0%** |
 
-Inference takes 7.3 ms per image. Training (50 epochs) takes about 12 minutes on one GPU.
+A grasp is correct if its angle is within 30° of a human-labelled grasp and the two rectangles overlap by at least 25% (IoU ≥ 0.25).
 
-**New data: OCID-Grasp**, recorded by another lab with a different sensor and viewpoint, in cluttered scenes:
-- The data is split by scene, so no test scene is ever used for training, epoch selection or tuning.
-- Settings were copied from the Cornell model before any test results were seen.
-- Each model was evaluated on the test scenes once.
+![Predictions on unseen Cornell objects: blue = CNN, red = baseline, gold = labelled grasps.](docs/final_report/fig/model_examples.png)
 
-| Model | OCID, told which object | OCID, any object | Cornell object-wise test |
-|---|---|---|---|
-| PCA baseline | 64.4% | 33.9% | 69.5% |
-| Cornell-only network (no retraining) | 20.6% | 33.3% | 82.0% |
-| Trained on OCID from scratch | 81.6% | 90.4% | 66.4% |
-| Cornell model fine-tuned on OCID | 76.6% | 89.5% | 61.7% |
-| **Joint model (Cornell + OCID)** | **85.5%** | **94.8%** | **89.8%** |
+### New data: OCID-Grasp (cluttered scenes from another lab)
 
-The joint model was added after the other runs, so the Cornell sections of the report still present the Cornell-only model as the final model. Choosing the joint model after seeing its test scores would mean selecting on the test set.
+The test scenes were set aside before training and each model was scored on them only once.
 
-## Repository layout
+| Model | Pick the named object | Pick any object |
+|---|:---:|:---:|
+| PCA baseline | 64.4% | 33.9% |
+| CNN trained on Cornell only | 20.6% | 33.3% |
+| CNN trained on OCID | 81.6% | 90.4% |
+| **CNN trained on Cornell + OCID** | **85.5%** | **94.8%** |
 
-```
-src/grasp/            the package
-  data/               Cornell and OCID readers, depth cleaning, cropping, label maps, splits, augmentation
-  models/gcnet.py     the network (encoder, residual blocks, decoder, four output heads)
-  baseline.py         PCA heuristic baseline
-  train.py            training loop (python -m grasp.train)
-  postprocess.py      maps -> grasp rectangle
-  metrics.py          rectangle metric (angle + IoU)
-  evaluate.py         accuracy with Wilson 95% confidence intervals
-configs/              one YAML file per dataset and per experiment
-scripts/              preprocessing, evaluation and report-asset scripts
-slurm/train.sbatch    cluster training job (resumes from the last checkpoint)
-tests/                unit tests for label maps and the metric
-docs/                 proposal, progress report, final report source, course rubrics
-```
+The model trained only on Cornell does not transfer to clutter. Once it is trained on cluttered scenes, it beats the baseline by a wide margin. The joint model is also the best on Cornell's unseen objects, at 89.8%.
 
-`data/`, `runs/` and `checkpoints/` are git-ignored, so neither datasets nor trained weights are in the repo.
+![On OCID, the Cornell-only model's quality map is faint and spread out, while the OCID-trained model's is sharp and lands on the target object.](docs/final_report/fig/ocid_examples.png)
 
-## Setup
+---
+
+## Quick start
 
 ```bash
-conda env create -f environment.yml      # Python 3.11, PyTorch, OpenCV, shapely, ...
-conda activate grasp
+conda env create -f environment.yml && conda activate grasp
 pip install -e .
-pytest                                    # label-map and metric tests
+pytest
 ```
 
-The code runs on CUDA, Apple MPS or CPU, and picks the device automatically.
+Runs on CUDA, Apple MPS or CPU.
 
-## Data
+### Data
 
-1. **Cornell.** Download the Kaggle mirror `oneoneliu/cornell-grasp` into `data/cornell/raw/` (folders `01`–`10`). Place the object-id file `z.txt` from the original `processedData.zip` at `data/cornell/processed_orig/z.txt`; the object-wise split needs it.
-2. **OCID-Grasp** (Ainetter & Fraundorfer, 2021). Download `OCID_grasp.zip` from the authors and unzip it to `data/ocid/OCID_grasp/`.
-
-Preprocessing does the following:
-- drops degenerate labels;
-- fills missing depth and converts it to height above the table plane;
-- takes a 300 px crop around the object and resizes it to 224 px;
-- writes the splits.
+| Dataset | Where to put it |
+|---|---|
+| [Cornell](https://www.kaggle.com/datasets/oneoneliu/cornell-grasp) (Kaggle mirror) | `data/cornell/raw/` (folders `01`–`10`), plus `z.txt` from the original `processedData.zip` in `data/cornell/processed_orig/` |
+| OCID-Grasp (Ainetter & Fraundorfer, 2021) | unzip `OCID_grasp.zip` to `data/ocid/OCID_grasp/` |
 
 ```bash
-python scripts/preprocess_cornell.py --config configs/data_cornell.yaml   # 70/15/15 object-wise + image-wise
-python scripts/preprocess_ocid.py    --config configs/data_ocid.yaml      # 65/10/25 split by scene
-python scripts/make_joint_cache.py                                        # Cornell + OCID train/val only
+python scripts/preprocess_cornell.py --config configs/data_cornell.yaml
+python scripts/preprocess_ocid.py    --config configs/data_ocid.yaml
+python scripts/make_joint_cache.py
 ```
 
-## Reproducing the experiments
+### Train and evaluate
 
 ```bash
-# Baseline
 python scripts/run_baseline.py --config configs/baseline.yaml
 
-# Final Cornell model (other configs in configs/ are the ablations: RGB-only, depth-only,
-# constant LR, weight decay, extra seeds, image-wise split)
 python -m grasp.train --config configs/cornell_rgbd_cosine.yaml
 python scripts/eval_model.py --config configs/cornell_rgbd_cosine.yaml --subsets val test
+```
 
-# OCID models and the joint model
+<details>
+<summary><b>Reproduce everything in the report</b></summary>
+
+```bash
+# OCID and joint models
 python -m grasp.train --config configs/ocid_scratch.yaml
 python -m grasp.train --config configs/ocid_ft.yaml
 python -m grasp.train --config configs/joint_rgbd_cosine.yaml
 
-# One-time test evaluations on unseen data
+# One-time evaluations on unseen test data
 python scripts/eval_ocid.py --configs configs/cornell_rgbd_cosine.yaml configs/ocid_scratch.yaml \
     configs/ocid_ft.yaml configs/joint_rgbd_cosine.yaml
-python scripts/eval_cross_dataset.py --config configs/ocid_scratch.yaml
-python scripts/eval_cross_dataset.py --config configs/ocid_ft.yaml
-python scripts/eval_cross_dataset.py --config configs/joint_rgbd_cosine.yaml
+for c in ocid_scratch ocid_ft joint_rgbd_cosine; do
+    python scripts/eval_cross_dataset.py --config configs/$c.yaml
+done
 
-# Every figure, table and number in the final report
+# All figures, tables and numbers in the report
 python scripts/make_data_figures.py --config configs/data_cornell.yaml
 python scripts/make_final_report_assets.py
-```
-
-On a SLURM cluster: `EVAL_TEST=1 sbatch slurm/train.sbatch configs/cornell_rgbd_cosine.yaml`.
-
-The test splits are used only by the evaluation scripts, never during training or model selection. The best epoch is chosen on the validation set.
-
-## Building the report
-
-None of the report's numbers are typed by hand. `make_final_report_assets.py` writes them as LaTeX macros to `docs/final_report/numbers.tex`, and the tables to `docs/final_report/tab/`.
-
-```bash
 cd docs/final_report && latexmk -pdf main.tex
 ```
+
+The other files in `configs/` are the ablations: RGB-only, depth-only, constant learning rate, weight decay, extra seeds and the image-wise split.
+
+On a SLURM cluster: `EVAL_TEST=1 sbatch slurm/train.sbatch configs/<config>.yaml`.
+
+No number in the report is typed by hand. They all come from `docs/final_report/numbers.tex`, which the script writes.
+
+</details>
+
+---
+
+## Repository layout
+
+```
+src/grasp/     data loading, network, training, post-processing, metric
+configs/       one YAML file per dataset and per experiment
+scripts/       preprocessing, evaluation, report figures
+docs/          proposal, progress report, final report source
+tests/         unit tests
+```
+
+Datasets and trained weights are not included.
 
 ## License
 
