@@ -21,7 +21,7 @@ import torch
 import torch.nn.functional as F
 from torch.utils.data import DataLoader
 
-from .config import load_config, repo_path
+from .config import device_name, get_device, load_config, repo_path
 from .data.dataset import CHANNELS, CachedGraspData, GraspDataset, collate
 from .metrics import match_grasp
 from .models.gcnet import build_model
@@ -40,7 +40,8 @@ def seed_everything(seed: int):
 
 def grasp_loss(pred, y):
     """Sum of Smooth-L1 losses of the four maps (proposal). Returns total and per-map values."""
-    parts = [F.smooth_l1_loss(pred[:, i], y[:, i]) for i in range(4)]
+    # .contiguous(): MPS's smooth_l1_loss rejects non-contiguous channel slices (same result on CUDA/CPU).
+    parts = [F.smooth_l1_loss(pred[:, i].contiguous(), y[:, i].contiguous()) for i in range(4)]
     return sum(parts), parts
 
 
@@ -79,6 +80,7 @@ def main():
     ap.add_argument("--config", required=True)
     ap.add_argument("--resume", action="store_true")
     ap.add_argument("--epochs", type=int, default=None, help="override (debugging)")
+    ap.add_argument("--num-workers", type=int, default=None, help="override train.num_workers")
     args = ap.parse_args()
 
     cfg = load_config(repo_path(args.config))
@@ -89,10 +91,20 @@ def main():
     os.makedirs(run_dir, exist_ok=True)
     os.makedirs(ckpt_dir, exist_ok=True)
     seed_everything(cfg["seed"])
-    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    device = get_device()
+    if args.num_workers is not None:
+        tcfg["num_workers"] = args.num_workers
+    elif device.type == "mps":
+        # macOS spawns DataLoader workers anew each epoch, each copying the ~400 MB cache: 80 s/epoch vs 12 s
+        # in-process (augmentation is only ~3 ms/image).
+        tcfg["num_workers"] = 0
 
     data, train_set, val_loader = make_loaders(cfg, dcfg)
     model = build_model(cfg["model"], len(CHANNELS[cfg["data"]["channels"]])).to(device)
+    if cfg.get("init_from") and not (args.resume and os.path.exists(os.path.join(ckpt_dir, "last.pt"))):
+        # Fine-tuning: start from another run's weights (e.g. the Cornell model for OCID).
+        model.load_state_dict(torch.load(repo_path(cfg["init_from"]), map_location=device, weights_only=False)["model"])
+        print("initialised from", cfg["init_from"])
     opt = torch.optim.Adam(model.parameters(), lr=tcfg["lr"], weight_decay=tcfg.get("weight_decay", 0.0))
     sched = None
     if tcfg.get("scheduler") == "cosine":
@@ -154,7 +166,7 @@ def main():
     with open(os.path.join(run_dir, "metrics.json"), "w") as f:
         json.dump({"params": n_params, "epochs": epochs, "best_val_acc": best["val_acc"], "best_epoch": best["epoch"],
                    "best_val_loss": best["val_loss"], "train_time_s": train_time,
-                   "gpu": torch.cuda.get_device_name(0) if torch.cuda.is_available() else "cpu"}, f, indent=2)
+                   "gpu": device_name(device)}, f, indent=2)
 
 
 if __name__ == "__main__":

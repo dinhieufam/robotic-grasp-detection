@@ -1,0 +1,31 @@
+# Fine-tune the final Cornell model on OCID fine-tune scenes (selection on OCID val scenes).
+name: ocid_ft
+seed: 0
+data_config: configs/data_ocid_ft.yaml
+init_from: checkpoints/cornell_rgbd_cosine/best.pt   # final Cornell model
+
+data:
+  split: data/splits/ocid_ft.json
+  channels: rgbd            # rgbd | rgb | d
+  augment: true
+
+model:                      # proposal architecture
+  widths: [32, 64, 128]
+  n_res: 5
+  dropout: 0.0
+
+train:
+  epochs: 30
+  batch_size: 16
+  lr: 3.0e-4
+  weight_decay: 0.0
+  scheduler: cosine         # none | cosine
+  num_workers: 6
+
+eval:
+  q_sigma: 2.0              # Gaussian smoothing of Q before arg-max
+  ang_sigma: 2.0
+  w_sigma: 1.0
+  jaw_ratio: 0.5
+  angle_thresh_deg: 30
+  iou_thresh: 0.25

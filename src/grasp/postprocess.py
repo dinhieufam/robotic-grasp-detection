@@ -26,14 +26,20 @@ def blur(x: torch.Tensor, sigma: float) -> torch.Tensor:
 
 @torch.no_grad()
 def maps_to_grasps(out: torch.Tensor, q_sigma: float = 2.0, ang_sigma: float = 2.0, w_sigma: float = 1.0,
-                   w_scale: float = 150.0, jaw_ratio: float = 0.5) -> torch.Tensor:
+                   w_scale: float = 150.0, jaw_ratio: float = 0.5, mask: torch.Tensor | None = None) -> torch.Tensor:
     """(B, 4, H, W) = Q, cos2t, sin2t, W  ->  (B, 5) grasps (x, y, theta, w, h).
 
     Q is smoothed (as in GG-CNN, Morrison et al. 2018) and its arg-max is the
     grasp centre; cos/sin are smoothed separately so the angle average is valid.
+    ``mask`` (B, H, W) bool, optional: only pixels of the object to pick may be chosen (target-object
+    grasping, e.g. with an instance segmentation); an empty mask is ignored.
     """
     B, _, H, Wd = out.shape
     q = blur(out[:, 0:1], q_sigma).flatten(1)
+    if mask is not None:
+        m = mask.flatten(1).to(q.device)
+        m = m | ~m.any(1, keepdim=True)
+        q = q.masked_fill(~m, float("-inf"))
     idx = q.argmax(1)
     ys, xs = idx // Wd, idx % Wd
     b = torch.arange(B, device=out.device)

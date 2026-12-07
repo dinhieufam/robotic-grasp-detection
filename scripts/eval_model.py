@@ -17,7 +17,7 @@ import numpy as np
 import torch
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
-from grasp.config import load_config, repo_path  # noqa: E402
+from grasp.config import device_name, get_device, load_config, repo_path, sync  # noqa: E402
 from grasp.data.dataset import CHANNELS, CachedGraspData, GraspDataset  # noqa: E402
 from grasp.evaluate import evaluate, write_rows  # noqa: E402
 from grasp.models.gcnet import build_model  # noqa: E402
@@ -38,13 +38,11 @@ def time_inference(model, x, ecfg, w_scale, device, n=200, warmup=30):
     x = x[None].to(device)
     ts = []
     for i in range(warmup + n):
-        if device.type == "cuda":
-            torch.cuda.synchronize()
+        sync(device)
         t0 = time.perf_counter()
         g = maps_to_grasps(model(x), ecfg["q_sigma"], ecfg["ang_sigma"], ecfg["w_sigma"], w_scale, ecfg["jaw_ratio"])
         g.cpu()
-        if device.type == "cuda":
-            torch.cuda.synchronize()
+        sync(device)
         if i >= warmup:
             ts.append(1000 * (time.perf_counter() - t0))
     return float(np.median(ts)), float(np.percentile(ts, 95))
@@ -59,7 +57,7 @@ def main():
     cfg = load_config(repo_path(args.config))
     dcfg = load_config(repo_path(cfg["data_config"]))
     ecfg, lab = cfg["eval"], dcfg["label_maps"]
-    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    device = get_device()
     model, epoch = load_model(cfg, device, args.checkpoint)
     data = CachedGraspData(repo_path(dcfg["paths"]["cache"]))
     run_dir = repo_path(os.path.join("runs", cfg["name"]))
@@ -88,7 +86,7 @@ def main():
 
     med, p95 = time_inference(model, ds[0]["x"], ecfg, lab["w_scale"], device)
     results["timing"] = {"ms_median": med, "ms_p95": p95, "batch": 1,
-                         "device": torch.cuda.get_device_name(0) if device.type == "cuda" else "cpu"}
+                         "device": device_name(device)}
     print(f"inference {med:.2f} ms median (p95 {p95:.2f}) on {results['timing']['device']}")
     with open(out_path, "w") as f:
         json.dump(results, f, indent=2)

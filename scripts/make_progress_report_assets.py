@@ -28,7 +28,7 @@ from eval_model import load_model  # noqa: E402
 import make_baseline_figures as mbf  # noqa: E402
 import make_model_figures as mmf  # noqa: E402
 from grasp.baseline import predict as baseline_predict  # noqa: E402
-from grasp.config import load_config, repo_path  # noqa: E402
+from grasp.config import get_device, load_config, repo_path  # noqa: E402
 from grasp.data.cornell import list_images, load_corners, load_depth_from_pcd, is_degenerate  # noqa: E402
 from grasp.data.dataset import CachedGraspData, GraspDataset  # noqa: E402
 from grasp.data.labels import draw_label_maps, rect_to_corners  # noqa: E402
@@ -40,6 +40,7 @@ OUT = repo_path("docs/progress_report")
 FIG, TAB = os.path.join(OUT, "fig"), os.path.join(OUT, "tab")
 BLUE, ORANGE, AQUA, YELLOW = "#2a78d6", "#eb6834", "#1baf7a", "#eda100"
 RED, INK, MUTED = "#d03b3b", "#1f1f1e", "#6b6a64"
+TEASER_MS = "3 ms"  # inference time printed in Fig. 1 (A5000 for the progress report)
 plt.rcParams.update({"font.size": 8, "pdf.fonttype": 42, "savefig.dpi": 300, "axes.titlesize": 7.5})
 
 
@@ -102,7 +103,7 @@ def teaser(data, rec, ecfg):
         if p is None:
             ax = fig.add_axes([x - 0.02, 0.08, 0.14, 0.72]); ax.axis("off"); ax.set_xlim(0, 1); ax.set_ylim(0, 1)
             ax.add_patch(FancyBboxPatch((0.1, 0.2), 0.8, 0.6, boxstyle="round,pad=0.02,rounding_size=0.08", fc=BLUE, ec="none"))
-            ax.text(0.5, 0.5, "our CNN\n1.8 M params\n3 ms / image", ha="center", va="center", color="white", fontsize=7)
+            ax.text(0.5, 0.5, f"our CNN\n1.8 M params\n{TEASER_MS} / image", ha="center", va="center", color="white", fontsize=7)
             axes.append(ax); continue
         ax = fig.add_axes([x, 0.08, w, 0.72]); ax.imshow(p[1], **p[2]); ax.set_title(p[0], color=INK, fontsize=7); clean(ax)
         axes.append(ax)
@@ -268,7 +269,7 @@ def pct(x, nd=1):
 
 def main():
     os.makedirs(FIG, exist_ok=True); os.makedirs(TAB, exist_ok=True)
-    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    device = get_device()
     cfg = load_config(repo_path("configs/cornell_rgbd.yaml"))
     cfg_i = load_config(repo_path("configs/cornell_rgbd_imagewise.yaml"))
     dcfg = load_config(repo_path(cfg["data_config"]))

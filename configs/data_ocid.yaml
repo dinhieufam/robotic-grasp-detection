@@ -1,0 +1,35 @@
+# OCID-Grasp: never-seen RGB-D test data (other lab, sensor, viewpoint; cluttered scenes).
+# Same preprocessing parameters as Cornell (copied from data_cornell.yaml) except: (i) crop side scaled to the
+# same metric size as Cornell's 300 px crop; (ii) table plane fitted to the whole frame (plane_region).
+# Split BY SCENE: test scenes are never used for training, epoch selection or tuning.
+paths:
+  root: data/ocid/OCID_grasp
+  cornell_raw: data/cornell/raw                                   # only to measure Cornell's mm/px
+  test_cache: data/ocid/cache/ocid_test_224.npz
+  ft_cache: data/ocid/cache/ocid_ft_224.npz
+  splits_dir: data/splits
+  stats_dir: runs/data_stats
+
+scene_split:
+  seed: 0
+  fractions: [0.65, 0.10, 0.25]   # fine-tune / val (epoch selection) / test, by sequence, stratified
+  ft_objects_per_frame: 2         # fine-tune crops per frame (memory); test keeps every object
+
+labels:
+  min_rect_size_px: 1.0
+depth:
+  inpaint_radius_px: 3
+  normalise: table
+  plane_region: frame       # crop (Cornell) | frame: whole-frame plane; cluttered crops are often mostly objects
+  table_fit:
+    thresh_m: 0.005
+    iters: 300
+  clip: 1.0
+crop:
+  size_px: 300
+  out_px: 224
+  max_missing_depth: 0.3
+  outside_policy: drop_image
+label_maps:
+  shrink: 0.3333333333
+  w_scale: 150.0

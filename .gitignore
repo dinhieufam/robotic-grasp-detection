@@ -243,3 +243,8 @@ docs/PLAN.md
 docs/vishc_server_guide.md
 docs/progress_report/
 docs/project_proposal/
+
+# LaTeX build outputs (final report)
+*.fls
+*.fdb_latexmk
+docs/final_report/main.pdf

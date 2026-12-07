@@ -30,7 +30,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 sys.path.insert(0, os.path.dirname(__file__))
 from eval_model import load_model  # noqa: E402
 from grasp.baseline import predict as baseline_predict  # noqa: E402
-from grasp.config import load_config, repo_path  # noqa: E402
+from grasp.config import get_device, load_config, repo_path  # noqa: E402
 from grasp.data.dataset import CachedGraspData, GraspDataset  # noqa: E402
 from grasp.data.labels import rect_to_corners  # noqa: E402
 from grasp.metrics import match_grasp  # noqa: E402
@@ -257,7 +257,7 @@ def main():
     ev = json.load(open(os.path.join(run_dir, "eval.json")))
 
     learning_curves(run_dir, run_dir, bmetrics["objectwise/val"]["accuracy"], metrics["best_epoch"])
-    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    device = get_device()
     model, _ = load_model(cfg, device)
     in_ch = model.enc1[0].in_channels
     n_params = layer_table(model, in_ch, run_dir)
