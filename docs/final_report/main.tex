@@ -81,7 +81,7 @@ mirror~\cite{kaggle_cornell} lacks the image-to-object list, so we recovered it 
 
 \textbf{Cleaning.} Each labelled rectangle's four corners become a centre, an angle (the direction in which
 the gripper closes), an opening width and a jaw size. Raw depth depends on how far the camera
-is from the table, so we replace it with each pixel's \emph{height above the table}, using a table plane fitted
+is from the table, and simply normalising it hid small objects, so we replace it with each pixel's \emph{height above the table}, using a table plane fitted
 with RANSAC~\cite{fischler1981} (5\,mm inlier threshold; a median of \TableInlierMedian{} of points are inliers). The sensor leaves
 holes in the depth (\MissingDepthCrop{} of pixels on average), which we fill by inpainting~\cite{telea2004}.
 Each image is cropped to a 300-pixel square centred on its labelled grasps, as is common on Cornell (this gives
@@ -241,9 +241,8 @@ scratch moved our progress-report results (object-wise 75.8\%$\rightarrow$\Model
 one-way (OCID$\rightarrow$Cornell holds up, Cornell$\rightarrow$OCID collapses), and pre-training lost to joint
 training: varied training scenes generalise; related weights alone do not.
 
-\textbf{Difficulty and lessons.} Beyond the labs: dense prediction, real sensor data and two datasets, with
-problems that had no ready answer (missing object labels, a 3D table plane because simple depth normalisation hid
-small objects, a leak-free OCID split). Lesson: held-out \emph{objects} are not new \emph{data}.
+\textbf{Lesson.} Held-out \emph{objects} are not new \emph{data}: unseen Cornell objects suggested \ModelObjTest,
+yet the same network scored \OcidZsGuided{} on scenes from another lab.
 
 % ---------------------------------------------------------------------------
 \section*{Ethical Considerations}
