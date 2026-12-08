@@ -133,16 +133,18 @@ def cornell_data_example(data, dcfg, img_id):
                     dcfg["crop"]["size_px"], rgb, h, rects, L, rgb_a, rects_a)
 
 
-def ocid_examples(oc_cfgs, device, n_good=2, n_bad=1):
-    """OCID test objects chosen by rule: OCID-trained correct & Cornell-only wrong (random), and an OCID-trained failure."""
+def ocid_examples(oc_cfgs, device, good_placements=("free", "stacked"), bad_placement="touching"):
+    """OCID test objects chosen by rule, one random object per placement: OCID-trained correct & Cornell-only wrong
+    for each of ``good_placements``, and an OCID-trained failure among ``bad_placement`` (the hardest category)."""
     ocfg = load_config(repo_path("configs/data_ocid.yaml"))
     z = np.load(repo_path(ocfg["paths"]["test_cache"]))
     rd = lambda n: list(csv.DictReader(open(repo_path(f"runs/ocid_eval/per_object_{n}_guided.csv"))))  # noqa: E731
     zs, ft = rd(FINAL), rd(OCID_BEST)
     rng = np.random.default_rng(0)
-    gain = [i for i in range(len(ft)) if ft[i]["correct_target"] == "True" and zs[i]["correct_target"] == "False"]
-    fail = [i for i in range(len(ft)) if ft[i]["correct_target"] == "False"]
-    chosen = list(rng.choice(gain, n_good, replace=False)) + list(rng.choice(fail, n_bad, replace=False))
+    gain = lambda p: [i for i in range(len(ft)) if ft[i]["placement"] == p  # noqa: E731
+                      and ft[i]["correct_target"] == "True" and zs[i]["correct_target"] == "False"]
+    fail = [i for i in range(len(ft)) if ft[i]["placement"] == bad_placement and ft[i]["correct_target"] == "False"]
+    chosen = [int(rng.choice(gain(p))) for p in good_placements] + [int(rng.choice(fail))]
     off = z["rects_target_offsets"] if "rects_target_offsets" in z else z["rect_offsets"]
     R = z["rects_target"] if "rects_target" in z else z["rects"]
     models = {n: load_model(load_config(repo_path(c)), device)[0] for n, c in oc_cfgs.items()}

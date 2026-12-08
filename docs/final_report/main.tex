@@ -84,7 +84,8 @@ the gripper closes), an opening width and a jaw size. Raw depth depends on how f
 is from the table, so we replace it with each pixel's \emph{height above the table}, using a table plane fitted
 with RANSAC~\cite{fischler1981} (5\,mm inlier threshold; a median of \TableInlierMedian{} of points are inliers). The sensor leaves
 holes in the depth (\MissingDepthCrop{} of pixels on average), which we fill by inpainting~\cite{telea2004}.
-Each image is cropped to a 300-pixel square centred on its grasps and resized to $224{\times}224$.
+Each image is cropped to a 300-pixel square centred on its labelled grasps, as is common on Cornell (this gives
+the network and the baseline the same position prior), and resized to $224{\times}224$.
 
 \textbf{Training targets.} Pixels in the middle third of a labelled rectangle are good grasp centres ($Q{=}1$)
 and store its angle (as $\cos2\theta$, $\sin2\theta$) and width ($W{=}w/150$); other pixels are zero (Figure~\ref{fig:data}).
@@ -142,7 +143,7 @@ $Q$ becomes the grasp centre; its angle and width are read from the other maps.
 Our baseline is a hand-coded rule on the height map, with no learning. Pixels more than 1\,cm above the table
 form the object mask, ignoring regions that touch the image border (such as the back wall). The grasp is placed
 at the mask's centre, closing across the object's long axis found by PCA, with an opening equal to the object's
-width plus a small margin. Its only design choice, the border rule, was made on validation (\BaseObjVal).
+width plus 10\,px (at most 150\,px). Its only design choice, the border rule, was made on validation (\BaseObjVal).
 
 % ---------------------------------------------------------------------------
 \section*{Quantitative Results}
@@ -159,7 +160,7 @@ test sets are small (128 and 132 images), and evaluated each test set once, afte
 \emph{unseen objects} the network reaches \ModelObjTest{}, against \BaseObjTest{} for the baseline
 (Table~\ref{tab:cornell}), and \SeedMean{} $\pm$ \SeedStd{} over three training seeds. Almost all its errors are
 in position or size (\ModelFailIoU) rather than angle (\ModelFailAngle). On \emph{unseen images} it scores
-\ModelImgTest{} (baseline \BaseImgTest). The ablations show that geometry matters most: height alone scores
+\ModelImgTest{} (baseline \BaseImgTest), a gain within the overlapping intervals. The ablations show that geometry matters most: height alone scores
 \DTest, as well as RGB-D, while RGB alone drops to \RgbTest. Inference takes \ModelMs\,ms, well under our 50\,ms target.
 
 % ---------------------------------------------------------------------------
@@ -203,7 +204,7 @@ training, epoch selection or any decision, and were evaluated once. We test two 
 \begin{figure}[t]
   \centering
   \includegraphics[width=\linewidth]{fig/ocid_examples}
-  \caption{Random OCID test objects (seed 0): two only the OCID-trained network grasps, one it misses.}
+  \caption{One random OCID test object per placement (seed 0): the OCID-trained net grasps two, misses one.}
   \label{fig:ocid}
 \end{figure}
 
@@ -218,7 +219,7 @@ from above. The reverse holds up much better: the OCID-trained network, which ne
 \OcidOnCornellObj{} (\OcidOnCornellObjCI) on Cornell's unseen objects.
 
 \textbf{One model for both.} Last, we trained one network on both training sets with the Cornell settings
-unchanged (added after the runs above; each test set again evaluated once). It is best on every test:
+unchanged (a follow-up after the runs above, which do not rely on it; each test set evaluated once). It is best on every test:
 \JointOcidGuided{} on unseen OCID scenes, \JointOcidFreeAny{} in free choice and \JointOnCornellObj{} on Cornell's
 unseen objects, whereas fine-tuning on OCID forgot Cornell (\FtOnCornellObj).
 
@@ -226,16 +227,17 @@ unseen objects, whereas fine-tuning on OCID forgot Cornell (\FtOnCornellObj).
 \section*{Discussion}
 
 \textbf{Is the model good?} On Cornell, yes for its size: on unseen objects it beats a reasonable hand-coded
-baseline by 13--15 points at \ModelMs\,ms per image, with almost no angle errors. Published per-pixel networks
-report roughly 70\% (GG-CNN~\cite{morrison2018}) to above 95\% (the much larger GR-ConvNet~\cite{kumra2020})
+baseline by 12.5--15 points at \ModelMs\,ms per image, with almost no angle errors; on unseen \emph{images}
+its lead is within noise. Published per-pixel networks
+report roughly 70\% (GG-CNN~\cite{morrison2018}) to above 95\% (the larger GR-ConvNet~\cite{kumra2020})
 under various protocols, so ours sits in a sensible range. On new data from another lab, the same pipeline
-does as well once it sees such scenes, and one network trained on both is best on both: the limit is the
-data.
+does as well once trained on such scenes: the limit is the data.
 
 \textbf{Surprises.} First, height alone matches RGB-D and RGB alone is worst: graspability is mostly geometry,
 and colour mainly helps memorise appearance. Second, a single Cornell test number is noisy: retraining from
 scratch moved our progress-report results (object-wise 75.8\%$\rightarrow$\ModelObjTest, image-wise
-90.9\%$\rightarrow$\ModelImgTest), which is why we report three seeds and intervals. Third, transfer is
+90.9\%$\rightarrow$\ModelImgTest), and picking the best epoch on 134 images makes validation
+(\ModelObjVal) optimistic; hence three seeds and intervals. Third, transfer is
 one-way (OCID$\rightarrow$Cornell holds up, Cornell$\rightarrow$OCID collapses), and pre-training lost to joint
 training: varied training scenes generalise; related weights alone do not.
 
@@ -252,9 +254,10 @@ deformable objects are rare. OCID shows how sharply accuracy drops outside this 
 
 \textbf{Safety.} The model judges geometry only: it does not know whether an object is fragile, sharp or
 dangerous, or should be picked at all, and it always returns a grasp, even when none is good. Deployment needs a
-confidence threshold on $Q$, an option to refuse, force limits, human oversight and local testing.
+confidence threshold on $Q$, an option to refuse, force limits and human oversight.
 
-\textbf{Automation.} Better robotic picking contributes to job displacement in warehouses.
+\textbf{Automation and privacy.} Better robotic picking contributes to job displacement in warehouses, and home
+robots place always-on cameras in private spaces.
 
 % ---------------------------------------------------------------------------
 \bibliographystyle{unsrtnat}
